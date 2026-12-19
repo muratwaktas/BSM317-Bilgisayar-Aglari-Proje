@@ -12,161 +12,68 @@ class Program
     static int port = 5514;
     static int maxLogs = 100;
     static bool running = true;
-    static UdpClient udpServer;
+    static UdpClient udp;
     static List<string> logs = new List<string>();
-    static object logLock = new object();
 
     static void Main(string[] args)
     {
-        LoadConfig("LogServer.conf");
-
-        if (args.Length > 0)
+        if (File.Exists("LogServer.conf"))
         {
-            localIp = args[0];
+            foreach (string raw in File.ReadAllLines("LogServer.conf"))
+            {
+                string[] p = raw.Split('=');
+                if (p.Length != 2) continue;
+                string k = p[0].Trim().ToLower(), v = p[1].Trim();
+                if (k == "ip") localIp = v;
+                else if (k == "port") port = int.Parse(v);
+                else if (k == "max_logs") maxLogs = int.Parse(v);
+            }
         }
+        if (args.Length > 0) localIp = args[0];
 
-        udpServer = new UdpClient(new IPEndPoint(IPAddress.Parse(localIp), port));
-
+        udp = new UdpClient(new IPEndPoint(IPAddress.Parse(localIp), port));
         Console.WriteLine("LogServer baslatildi. IP=" + localIp + ", UDP=" + port);
 
-        Thread listenThread = new Thread(ListenLoop);
-        listenThread.IsBackground = true;
-        listenThread.Start();
+        Thread t = new Thread(Listen);
+        t.IsBackground = true;
+        t.Start();
 
         while (running)
         {
             Console.Write("> ");
             string line = Console.ReadLine();
-            if (line == null)
-            {
-                break;
-            }
-
+            if (line == null) break;
             line = line.Trim();
-            if (line.Length == 0)
-            {
-                continue;
-            }
+            if (line == "") continue;
 
-            if (line == "show ip")
-            {
-                Console.WriteLine(localIp);
-            }
-            else if (line == "echo")
-            {
-                Console.WriteLine("");
-            }
-            else if (line.StartsWith("echo "))
-            {
-                Console.WriteLine(line.Substring(5));
-            }
+            if (line == "show ip") Console.WriteLine(localIp);
+            else if (line == "echo" || line.StartsWith("echo "))
+                Console.WriteLine(line.Length > 4 ? line.Substring(5) : "");
             else if (line == "show logs")
-            {
-                ShowLogs();
-            }
-            else if (line == "exit" || line == "quit")
-            {
-                running = false;
-                udpServer.Close();
-            }
-            else
-            {
-                Console.WriteLine("Unknown command");
-            }
+                lock (logs) foreach (string item in logs) Console.WriteLine(item);
+            else if (line == "exit" || line == "quit") { running = false; udp.Close(); }
+            else Console.WriteLine("Unknown command");
         }
     }
 
-    static void LoadConfig(string path)
-    {
-        if (!File.Exists(path))
-        {
-            return;
-        }
-
-        string[] lines = File.ReadAllLines(path);
-        for (int i = 0; i < lines.Length; i++)
-        {
-            string line = lines[i].Trim();
-            if (line.Length == 0 || !line.Contains("="))
-            {
-                continue;
-            }
-
-            int idx = line.IndexOf('=');
-            string key = line.Substring(0, idx).Trim().ToLower();
-            string val = line.Substring(idx + 1).Trim();
-
-            if (key == "ip")
-            {
-                localIp = val;
-            }
-            else if (key == "port")
-            {
-                int p;
-                if (int.TryParse(val, out p))
-                {
-                    port = p;
-                }
-            }
-            else if (key == "max_logs")
-            {
-                int m;
-                if (int.TryParse(val, out m) && m > 0)
-                {
-                    maxLogs = m;
-                }
-            }
-        }
-    }
-
-    static void ShowLogs()
-    {
-        lock (logLock)
-        {
-            if (logs.Count == 0)
-            {
-                Console.WriteLine("No logs stored.");
-                return;
-            }
-
-            for (int i = 0; i < logs.Count; i++)
-            {
-                Console.WriteLine(logs[i]);
-            }
-        }
-    }
-
-    static void ListenLoop()
+    static void Listen()
     {
         while (running)
         {
             try
             {
-                IPEndPoint remoteEP = new IPEndPoint(IPAddress.Any, 0);
-                byte[] data = udpServer.Receive(ref remoteEP);
-                string message = Encoding.UTF8.GetString(data).Trim();
-                string timeText = DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss");
-                string entry = "[" + timeText + "] host=" + remoteEP.Address.ToString() + " msg=" + message;
-
-                lock (logLock)
+                IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
+                string msg = Encoding.UTF8.GetString(udp.Receive(ref ep)).Trim();
+                string entry = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] host=" + ep.Address + " msg=" + msg;
+                lock (logs)
                 {
-                    while (logs.Count >= maxLogs)
-                    {
-                        logs.RemoveAt(0);
-                    }
+                    if (logs.Count >= maxLogs && logs.Count > 0) logs.RemoveAt(0);
                     logs.Add(entry);
                 }
-
                 Console.WriteLine(entry);
                 Console.Write("> ");
             }
-            catch
-            {
-                if (!running)
-                {
-                    break;
-                }
-            }
+            catch { }
         }
     }
 }
