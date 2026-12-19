@@ -8,64 +8,73 @@ using System.Threading;
 
 class Program
 {
-    static string localIp = "127.0.0.5";
+    static string benimIp = "127.0.0.5";
     static int port = 5514;
-    static int maxLogs = 100;
-    static bool running = true;
-    static UdpClient udp;
-    static List<string> logs = new List<string>();
+    static int maxLog = 100;
+    static bool calisiyor = true;
+    static UdpClient sunucu;
+    static List<string> loglar = new List<string>();
 
     static void Main(string[] args)
     {
+        // conf varsa ayarlari dosyadan oku
         if (File.Exists("LogServer.conf"))
         {
-            string[] c = File.ReadAllLines("LogServer.conf");
-            localIp = c[0].Split('=')[1];
-            port = int.Parse(c[1].Split('=')[1]);
-            maxLogs = int.Parse(c[2].Split('=')[1]);
+            string[] satirlar = File.ReadAllLines("LogServer.conf");
+            benimIp = satirlar[0].Split('=')[1];
+            port = int.Parse(satirlar[1].Split('=')[1]);
+            maxLog = int.Parse(satirlar[2].Split('=')[1]);
         }
-        if (args.Length > 0) localIp = args[0];
 
-        udp = new UdpClient(new IPEndPoint(IPAddress.Parse(localIp), port));
-        Console.WriteLine("LogServer baslatildi. IP=" + localIp + ", UDP=" + port);
+        // disaridan IP verildiyse onu kullan
+        if (args.Length > 0) benimIp = args[0];
 
-        Thread t = new Thread(Listen);
-        t.IsBackground = true;
-        t.Start();
+        // UDP soketini bu IP ve portta ac
+        sunucu = new UdpClient(new IPEndPoint(IPAddress.Parse(benimIp), port));
+        Console.WriteLine("LogServer baslatildi. IP=" + benimIp + ", UDP=" + port);
 
-        while (running)
+        // konsol donmasin diye gelen loglari ayri thread de dinle
+        Thread dinleThread = new Thread(Dinle);
+        dinleThread.IsBackground = true;
+        dinleThread.Start();
+
+        while (calisiyor)
         {
             Console.Write("> ");
-            string line = Console.ReadLine();
-            if (line == null) break;
-            line = line.Trim();
-            if (line == "") continue;
+            string komut = Console.ReadLine();
+            if (komut == null) break;
+            komut = komut.Trim();
+            if (komut == "") continue;
 
-            if (line == "show ip") Console.WriteLine(localIp);
-            else if (line == "echo" || line.StartsWith("echo "))
-                Console.WriteLine(line.Length > 4 ? line.Substring(5) : "");
-            else if (line == "show logs")
-                lock (logs) foreach (string item in logs) Console.WriteLine(item);
-            else if (line == "exit" || line == "quit") { running = false; udp.Close(); }
+            if (komut == "show ip") Console.WriteLine(benimIp);
+            else if (komut == "echo" || komut.StartsWith("echo "))
+                Console.WriteLine(komut.Length > 4 ? komut.Substring(5) : "");
+            else if (komut == "show logs")
+                lock (loglar) foreach (string kayit in loglar) Console.WriteLine(kayit);
+            else if (komut == "exit" || komut == "quit") { calisiyor = false; sunucu.Close(); }
             else Console.WriteLine("Unknown command");
         }
     }
 
-    static void Listen()
+    // arka planda surekli UDP paketlerini bekler
+    static void Dinle()
     {
-        while (running)
+        while (calisiyor)
         {
             try
             {
-                IPEndPoint ep = new IPEndPoint(IPAddress.Any, 0);
-                string msg = Encoding.UTF8.GetString(udp.Receive(ref ep)).Trim();
-                string entry = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] host=" + ep.Address + " msg=" + msg;
-                lock (logs)
+                IPEndPoint gonderen = new IPEndPoint(IPAddress.Any, 0);
+                string mesaj = Encoding.UTF8.GetString(sunucu.Receive(ref gonderen)).Trim();
+                string kayit = "[" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "] host=" + gonderen.Address + " msg=" + mesaj;
+
+                // liste doluysa en eski logu silip yenisini ekle
+                lock (loglar)
                 {
-                    if (logs.Count >= maxLogs && logs.Count > 0) logs.RemoveAt(0);
-                    logs.Add(entry);
+                    if (loglar.Count >= maxLog && loglar.Count > 0) loglar.RemoveAt(0);
+                    loglar.Add(kayit);
                 }
-                Console.WriteLine(entry);
+
+                Console.WriteLine(kayit);
                 Console.Write("> ");
             }
             catch { }

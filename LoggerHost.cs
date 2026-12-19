@@ -6,51 +6,54 @@ using System.Text;
 
 class Program
 {
-    static string localIp = "127.0.0.9";
-    static string serverIp = "127.0.0.5";
-    static int serverPort = 5514;
+    static string benimIp = "127.0.0.9";
+    static string sunucuIp = "127.0.0.5";
+    static int sunucuPort = 5514;
 
     static void Main(string[] args)
     {
+        // conf varsa ayarlari dosyadan oku
         if (File.Exists("LoggerHost.conf"))
         {
-            string[] c = File.ReadAllLines("LoggerHost.conf");
-            localIp = c[0].Split('=')[1];
-            serverIp = c[1].Split('=')[1];
-            serverPort = int.Parse(c[2].Split('=')[1]);
+            string[] satirlar = File.ReadAllLines("LoggerHost.conf");
+            benimIp = satirlar[0].Split('=')[1];
+            sunucuIp = satirlar[1].Split('=')[1];
+            sunucuPort = int.Parse(satirlar[2].Split('=')[1]);
         }
-        if (args.Length > 0) localIp = args[0];
 
-        Console.WriteLine("LoggerHost starting. IP=" + localIp + ", LogServer=" + serverIp + ":" + serverPort);
-        SendLog("LoggerHost (" + localIp + ") starting.");
+        // disaridan IP verildiyse onu kullan
+        if (args.Length > 0) benimIp = args[0];
+
+        Console.WriteLine("LoggerHost starting. IP=" + benimIp + ", LogServer=" + sunucuIp + ":" + sunucuPort);
+        LogGonder("LoggerHost (" + benimIp + ") starting.");
 
         while (true)
         {
             Console.Write("> ");
-            string line = Console.ReadLine();
-            if (line == null) break;
-            line = line.Trim();
-            if (line == "") continue;
+            string komut = Console.ReadLine();
+            if (komut == null) break;
+            komut = komut.Trim();
+            if (komut == "") continue;
 
-            if (line == "show ip")
+            if (komut == "show ip")
             {
-                SendLog("source=CONSOLE cmd=show_ip");
-                Console.WriteLine("IP: " + localIp);
+                LogGonder("source=CONSOLE cmd=show_ip");
+                Console.WriteLine("IP: " + benimIp);
             }
-            else if (line == "echo" || line.StartsWith("echo "))
+            else if (komut == "echo" || komut.StartsWith("echo "))
             {
-                SendLog("source=CONSOLE cmd=" + line);
-                Console.WriteLine(line.Length > 4 ? line.Substring(5) : "");
+                LogGonder("source=CONSOLE cmd=" + komut);
+                Console.WriteLine(komut.Length > 4 ? komut.Substring(5) : "");
             }
-            else if (line.StartsWith("log "))
+            else if (komut.StartsWith("log "))
             {
-                SendLog("source=CONSOLE event=" + line.Substring(4).Trim());
+                LogGonder("source=CONSOLE event=" + komut.Substring(4).Trim());
                 Console.WriteLine("Log sent.");
             }
-            else if (line == "exit" || line == "quit")
+            else if (komut == "exit" || komut == "quit")
             {
-                SendLog("source=CONSOLE cmd=" + line);
-                SendLog("LoggerHost (" + localIp + ") exiting");
+                LogGonder("source=CONSOLE cmd=" + komut);
+                LogGonder("LoggerHost (" + benimIp + ") exiting");
                 Console.WriteLine("exiting...");
                 break;
             }
@@ -58,14 +61,16 @@ class Program
         }
     }
 
-    static void SendLog(string text)
+    // mesaji UDP ile sunucuya yollar (cevap beklemez)
+    static void LogGonder(string mesaj)
     {
         try
         {
-            using (UdpClient client = new UdpClient(new IPEndPoint(IPAddress.Parse(localIp), 0)))
+            // kendi IP mize bagliyoruz ki sunucu gondereni dogru gorsun
+            using (UdpClient istemci = new UdpClient(new IPEndPoint(IPAddress.Parse(benimIp), 0)))
             {
-                byte[] data = Encoding.UTF8.GetBytes(text);
-                client.Send(data, data.Length, serverIp, serverPort);
+                byte[] veri = Encoding.UTF8.GetBytes(mesaj);
+                istemci.Send(veri, veri.Length, sunucuIp, sunucuPort);
             }
         }
         catch { }
