@@ -19,15 +19,10 @@ class Program
     {
         if (File.Exists("LogServer.conf"))
         {
-            foreach (string raw in File.ReadAllLines("LogServer.conf"))
-            {
-                string[] p = raw.Split('=');
-                if (p.Length != 2) continue;
-                string k = p[0].Trim().ToLower(), v = p[1].Trim();
-                if (k == "ip") localIp = v;
-                else if (k == "port") port = int.Parse(v);
-                else if (k == "max_logs") maxLogs = int.Parse(v);
-            }
+            string[] c = File.ReadAllLines("LogServer.conf");
+            localIp = c[0].Split('=')[1];
+            port = int.Parse(c[1].Split('=')[1]);
+            maxLogs = int.Parse(c[2].Split('=')[1]);
         }
         if (args.Length > 0) localIp = args[0];
 

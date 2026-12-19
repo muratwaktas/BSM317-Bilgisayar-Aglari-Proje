@@ -14,15 +14,10 @@ class Program
     {
         if (File.Exists("LoggerHost.conf"))
         {
-            foreach (string raw in File.ReadAllLines("LoggerHost.conf"))
-            {
-                string[] p = raw.Split('=');
-                if (p.Length != 2) continue;
-                string k = p[0].Trim().ToLower(), v = p[1].Trim();
-                if (k == "ip") localIp = v;
-                else if (k == "server_ip") serverIp = v;
-                else if (k == "server_port") serverPort = int.Parse(v);
-            }
+            string[] c = File.ReadAllLines("LoggerHost.conf");
+            localIp = c[0].Split('=')[1];
+            serverIp = c[1].Split('=')[1];
+            serverPort = int.Parse(c[2].Split('=')[1]);
         }
         if (args.Length > 0) localIp = args[0];
 
